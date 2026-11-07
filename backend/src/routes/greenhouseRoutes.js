@@ -1,39 +1,17 @@
 import { Router } from "express";
-import fs from "node:fs/promises";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
 import { authenticateToken } from "../middleware/authMiddleware.js";
 import { allowRoles } from "../middleware/roleMiddleware.js";
+import { pool } from "../db/pool.js";
 
 const router = Router();
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-const greenhousesFile = path.resolve(
-  __dirname,
-  "../../data/greenhouses.json"
-);
 
 const greenhouseSchema = z.object({
   name: z.string().trim().min(2).max(100),
   crop: z.string().trim().min(2).max(100),
   area: z.coerce.number().positive().max(100000),
 });
-
-async function readGreenhouses() {
-  const content = await fs.readFile(greenhousesFile, "utf-8");
-  return JSON.parse(content);
-}
-
-async function saveGreenhouses(greenhouses) {
-  await fs.writeFile(
-    greenhousesFile,
-    JSON.stringify(greenhouses, null, 2)
-  );
-}
 
 // GET: просмотр теплиц доступен ADMIN и USER
 router.get(
@@ -42,11 +20,15 @@ router.get(
   allowRoles("ADMIN", "USER"),
   async (req, res, next) => {
     try {
-      const greenhouses = await readGreenhouses();
+      const result = await pool.query(
+        `SELECT id, name, crop, area
+         FROM greenhouses
+         ORDER BY id`
+      );
 
       res.json({
         message: "Список теплиц",
-        greenhouses,
+        greenhouses: result.rows,
       });
     } catch (error) {
       next(error);
@@ -70,19 +52,21 @@ router.post(
         });
       }
 
-      const greenhouses = await readGreenhouses();
-
       const greenhouse = {
         id: crypto.randomUUID(),
         ...validation.data,
       };
 
-      greenhouses.push(greenhouse);
-      await saveGreenhouses(greenhouses);
+      const result = await pool.query(
+        `INSERT INTO greenhouses (id, name, crop, area)
+         VALUES ($1, $2, $3, $4)
+         RETURNING id, name, crop, area`,
+        [greenhouse.id, greenhouse.name, greenhouse.crop, greenhouse.area]
+      );
 
       res.status(201).json({
         message: "Теплица добавлена",
-        greenhouse,
+        greenhouse: result.rows[0],
       });
     } catch (error) {
       next(error);
@@ -97,19 +81,18 @@ router.delete(
   allowRoles("ADMIN"),
   async (req, res, next) => {
     try {
-      const greenhouses = await readGreenhouses();
-
-      const updatedGreenhouses = greenhouses.filter(
-        (item) => item.id !== req.params.id
+      const result = await pool.query(
+        `DELETE FROM greenhouses
+         WHERE id = $1
+         RETURNING id`,
+        [req.params.id]
       );
 
-      if (updatedGreenhouses.length === greenhouses.length) {
+      if (result.rowCount === 0) {
         return res.status(404).json({
           message: "Теплица не найдена",
         });
       }
-
-      await saveGreenhouses(updatedGreenhouses);
 
       res.json({
         message: "Теплица удалена",

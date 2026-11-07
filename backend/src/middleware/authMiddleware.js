@@ -1,12 +1,5 @@
 import jwt from "jsonwebtoken";
-import fs from "node:fs/promises";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-const usersFile = path.resolve(__dirname, "../../data/users.json");
+import { pool } from "../db/pool.js";
 
 export async function authenticateToken(req, res, next) {
   try {
@@ -23,10 +16,13 @@ export async function authenticateToken(req, res, next) {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
     // Проверяем, что пользователь существует
-    const content = await fs.readFile(usersFile, "utf-8");
-    const users = JSON.parse(content);
-
-    const user = users.find((item) => item.id === decoded.sub);
+    const result = await pool.query(
+      `SELECT id, name, email, role
+       FROM users
+       WHERE id = $1`,
+      [decoded.sub]
+    );
+    const user = result.rows[0];
 
     if (!user) {
       return res.status(401).json({

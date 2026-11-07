@@ -1,18 +1,11 @@
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
-import fs from "node:fs/promises";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { authenticateToken } from "../middleware/authMiddleware.js";
+import { pool } from "../db/pool.js";
 
 const router = Router();
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-const usersFile = path.resolve(__dirname, "../../data/users.json");
 
 const registrationSchema = z.object({
   name: z.string().trim().min(2, "Имя должно содержать минимум 2 символа").max(50),
@@ -24,20 +17,6 @@ const loginSchema = z.object({
   email: z.string().trim().email("Некорректный email"),
   password: z.string().min(1, "Введите пароль").max(72),
 });
-
-async function readUsers() {
-  try {
-    const content = await fs.readFile(usersFile, "utf-8");
-    return JSON.parse(content);
-  } catch (error) {
-    if (error.code === "ENOENT") return [];
-    throw error;
-  }
-}
-
-async function saveUsers(users) {
-  await fs.writeFile(usersFile, JSON.stringify(users, null, 2));
-}
 
 function createToken(user) {
   return jwt.sign(
@@ -75,47 +54,46 @@ router.post("/register", async (req, res, next) => {
     const { name, email, password } = validation.data;
     const normalizedEmail = email.toLowerCase();
 
-    const users = await readUsers();
-
-    const existingUser = users.find(
-      (user) => user.email === normalizedEmail
-    );
-
-    if (existingUser) {
-      return res.status(409).json({
-        message: "Пользователь с таким email уже зарегистрирован",
-      });
-    }
-
     const hashedPassword = await bcrypt.hash(password, 12);
 
     const user = {
       id: crypto.randomUUID(),
       name,
       email: normalizedEmail,
-      password: hashedPassword,
+      passwordHash: hashedPassword,
       role: "USER",
       createdAt: new Date().toISOString(),
     };
 
-    users.push(user);
-await saveUsers(users);
+    try {
+      await pool.query(
+        `INSERT INTO users (id, name, email, password_hash, role)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [user.id, user.name, user.email, user.passwordHash, user.role]
+      );
+    } catch (error) {
+      if (error.code === "23505") {
+        return res.status(409).json({
+          message: "Пользователь с таким email уже зарегистрирован",
+        });
+      }
 
-// Создаём JWT после успешной регистрации
-const token = createToken(user);
+      throw error;
+    }
 
-// Устанавливаем токен в HttpOnly cookie
-setTokenCookie(res, token);
+    // Создаём JWT после успешной регистрации
+    const token = createToken(user);
+    setTokenCookie(res, token);
 
-return res.status(201).json({
-  message: "Регистрация успешна",
-  user: {
-    id: user.id,
-    name: user.name,
-    email: user.email,
-    role: user.role,
-  },
-});
+    return res.status(201).json({
+      message: "Регистрация успешна",
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+      },
+    });
   } catch (error) {
     next(error);
   }
@@ -133,11 +111,13 @@ router.post("/login", async (req, res, next) => {
     }
 
     const { email, password } = validation.data;
-    const users = await readUsers();
-
-    const user = users.find(
-      (item) => item.email === email.toLowerCase()
+    const result = await pool.query(
+      `SELECT id, name, email, password_hash, role
+       FROM users
+       WHERE lower(email) = $1`,
+      [email.toLowerCase()]
     );
+    const user = result.rows[0];
 
     if (!user) {
       return res.status(401).json({
@@ -147,7 +127,7 @@ router.post("/login", async (req, res, next) => {
 
     const passwordMatches = await bcrypt.compare(
       password,
-      user.password
+      user.password_hash
     );
 
     if (!passwordMatches) {

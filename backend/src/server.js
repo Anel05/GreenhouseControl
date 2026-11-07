@@ -8,6 +8,7 @@ import rateLimit from "express-rate-limit";
 
 import authRoutes from "./routes/authRoutes.js";
 import greenhouseRoutes from "./routes/greenhouseRoutes.js";
+import { pool } from "./db/pool.js";
 
 const app = express();
 
@@ -73,9 +74,20 @@ app.use((error, req, res, next) => {
   });
 });
 
-app.listen(PORT, () => {
-  console.log(
-    `Backend server running: http://localhost:${PORT}`
-  );
-});
+async function start() {
+  try {
+    await pool.query("SELECT 1");
+  } catch (error) {
+    console.error("Не удалось подключиться к PostgreSQL.", error.message);
+    await pool.end();
+    process.exitCode = 1;
+    return;
+  }
+
+  app.listen(PORT, () => {
+    console.log(`Backend server running: http://localhost:${PORT}`);
+  });
+}
+
+start();
 
