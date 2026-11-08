@@ -487,6 +487,23 @@ input:focus-visible, select:focus-visible {
   font-size: 10px;
 }
 
+.user-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.user-role {
+  padding: 4px 9px;
+  border-radius: 999px;
+  color: #47784a;
+  background: #edf5e9;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .04em;
+}
+
 /* Кнопки */
 
 .primary-button, .submit-button {
@@ -1430,18 +1447,24 @@ tbody tr:last-child td {
 .alert-actions {
   display: flex;
   align-items: center;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
 .alert-actions button {
   flex-shrink: 0;
+  box-sizing: border-box;
+  height: 40px;
+  margin: 0;
 }
 
+.alert-actions .mark-read-button,
 .alert-actions .delete-button {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
+  padding: 0 12px;
 }
 
 .alert-item.read {
@@ -1450,4 +1473,201 @@ tbody tr:last-child td {
 
 .alert-item {
   gap: 14px;
+}
+
+/* Живые, но ненавязчивые эффекты интерфейса */
+@keyframes pageRise {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes softFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+
+@keyframes slowKenBurns {
+  from { background-size: 100% auto; }
+  to { background-size: 108% auto; }
+}
+
+@keyframes statusPulse {
+  0%, 100% { box-shadow: 0 0 0 0 #68a56b55; }
+  50% { box-shadow: 0 0 0 6px #68a56b00; }
+}
+
+@keyframes warningPulse {
+  0%, 100% { box-shadow: 0 0 0 0 #d99b3b44; }
+  50% { box-shadow: 0 0 0 6px #d99b3b00; }
+}
+
+@keyframes leafDrift {
+  0%, 100% { transform: translateY(0) rotate(-8deg); }
+  50% { transform: translateY(-8px) rotate(8deg); }
+}
+
+.dashboard-page {
+  animation: pageRise .55s ease-out both;
+}
+
+.overview-grid > *,
+.metrics-grid > *,
+.greenhouse-grid > *,
+.features-grid > * {
+  animation: pageRise .55s ease-out both;
+}
+
+.overview-grid > :nth-child(2),
+.metrics-grid > :nth-child(2),
+.greenhouse-grid > :nth-child(2),
+.features-grid > :nth-child(2) { animation-delay: .07s; }
+
+.overview-grid > :nth-child(3),
+.metrics-grid > :nth-child(3),
+.greenhouse-grid > :nth-child(3),
+.features-grid > :nth-child(3) { animation-delay: .14s; }
+
+.metrics-grid > :nth-child(4) { animation-delay: .21s; }
+
+.overview-card,
+.metric-card,
+.greenhouse-card,
+.feature-card,
+.panel,
+.table-panel {
+  transition: transform .25s ease, box-shadow .25s ease, border-color .25s ease;
+}
+
+.overview-card:hover,
+.metric-card:hover,
+.greenhouse-card:hover,
+.feature-card:hover,
+.panel:hover,
+.table-panel:hover {
+  transform: translateY(-3px);
+  border-color: #d6e3d0;
+  box-shadow: 0 14px 32px #25462a0d;
+}
+
+.live-badge .status-dot,
+.banner-status .status-dot {
+  animation: statusPulse 2.1s ease-out infinite;
+}
+
+.alert-icon.warning {
+  animation: warningPulse 2.5s ease-out infinite;
+}
+
+.home-page .hero {
+  position: relative;
+  background-image: linear-gradient(90deg, #f5f7f0f2 0%, #f5f7f0e8 42%, #f5f7f0a6 100%), url('/greenhouse-hero.png');
+  background-position: center, center 55%;
+  background-size: cover;
+}
+
+.visual-card {
+  animation: softFloat 6s ease-in-out infinite;
+}
+
+.visual-chart div {
+  transform-origin: bottom;
+  animation: pageRise .65s ease-out both;
+}
+
+.visual-chart div:nth-child(3n + 2) { animation-delay: .08s; }
+.visual-chart div:nth-child(3n) { animation-delay: .16s; }
+
+.greenhouse-banner {
+  position: relative;
+  min-height: 220px;
+  margin-bottom: 24px;
+  padding: 34px 38px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: 19px;
+  color: white;
+  background-color: #244a31;
+  background-image: linear-gradient(90deg, #153923ed 0%, #1e462ed1 48%, #1e462e33 100%);
+  animation: pageRise .65s ease-out both;
+}
+
+.greenhouse-banner::before { content: ""; position: absolute; z-index: -1; inset: -4%; background: url('/greenhouse-hero.png') center 55% / cover; filter: brightness(.72); animation: slowKenBurns 28s ease-in-out infinite alternate; }
+
+.greenhouse-banner-copy { position: relative; z-index: 1; max-width: 590px; }
+.banner-eyebrow { color: #d0e1c4; font-size: 10px; font-weight: 700; letter-spacing: 1.8px; }
+.greenhouse-banner h2 { margin: 12px 0 8px; font-size: clamp(22px, 3vw, 32px); letter-spacing: -.7px; }
+.greenhouse-banner p { margin: 0; color: #e1eadd; font-size: 13px; line-height: 1.7; }
+.banner-status { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 9px; flex: 0 0 auto; padding: 11px 14px; border: 1px solid #ffffff44; border-radius: 24px; background: #16372270; color: white; font-size: 11px; backdrop-filter: blur(8px); }
+.banner-status .status-dot { background: #a3d68d; }
+.banner-leaf { position: absolute; z-index: -1; color: #ffffff24; font-size: 96px; line-height: 1; }
+.banner-leaf-one { right: 17%; bottom: -13px; animation: leafDrift 7s ease-in-out infinite; }
+.banner-leaf-two { right: 7%; top: 12px; font-size: 65px; animation: leafDrift 9s ease-in-out infinite reverse; }
+
+.login-decoration {
+  background-image: linear-gradient(145deg, #1f422be8, #315d3bd9 55%, #183c27d9), url('/greenhouse-hero.png');
+  background-position: center;
+  background-size: cover;
+}
+
+.login-decoration,
+.login-form { animation: pageRise .7s ease-out both; }
+
+.features-section { animation: pageRise .7s .12s ease-out both; }
+
+@media (max-width: 760px) {
+  .greenhouse-banner { min-height: 230px; padding: 26px 23px; align-items: flex-start; flex-direction: column; justify-content: center; }
+  .banner-status { align-self: flex-start; }
+  .home-page .hero { background-image: linear-gradient(90deg, #f5f7f0f2, #f5f7f0bf), url('/greenhouse-hero.png'); }
+}
+
+.greenhouse-editor { max-width: 820px; }
+.editor-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.editor-title h2 { margin: 0; }
+.editor-close { width: 36px; height: 36px; flex: 0 0 36px; }
+.threshold-hint { margin: 10px 0 4px; color: #7e8d7c; font-size: 12px; line-height: 1.7; }
+.threshold-fields { margin: 22px 0 0; padding: 18px; border: 1px solid #e4ebe0; border-radius: 13px; }
+.threshold-fields legend { padding: 0 7px; color: #315d3b; font-family: 'Manrope', Arial, sans-serif; font-size: 14px; font-weight: 700; }
+.threshold-row { display: grid; grid-template-columns: minmax(160px, 1.3fr) minmax(105px, .7fr) auto minmax(105px, .7fr) 32px; align-items: end; gap: 10px; padding: 10px 0; border-bottom: 1px solid #eef1eb; }
+.threshold-row:last-child { border-bottom: 0; }
+.threshold-row > span:first-child { align-self: center; color: #526451; font-size: 12px; font-weight: 600; }
+.threshold-row label { display: grid; gap: 5px; margin: 0; color: #849080; font-size: 10px; }
+.threshold-row input { width: 100%; min-width: 0; padding: 9px; border: 1px solid #dfe6da; border-radius: 8px; color: #253b2c; }
+.threshold-separator { align-self: center; padding-bottom: 3px; color: #899589; }
+.threshold-row small { align-self: center; padding-bottom: 9px; color: #8a9687; font-size: 10px; }
+.editor-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.editor-actions .submit-button,
+.editor-actions .secondary-button { height: 44px; min-height: 44px; margin-top: 0; }
+.editor-actions .secondary-button { background: white; color: #526451; }
+.greenhouse-threshold-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; margin-top: 18px; padding: 13px; border-radius: 11px; background: #f6f8f3; color: #70806e; font-size: 11px; }
+.greenhouse-card-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; margin-top: 18px; }
+.greenhouse-card-actions .secondary-button,
+.greenhouse-card-actions .delete-button { min-height: 40px; margin: 0; }
+
+@media (max-width: 600px) {
+  .threshold-fields { padding: 13px; }
+  .threshold-row { grid-template-columns: minmax(0, 1fr) 1fr auto 1fr 26px; gap: 6px; }
+  .threshold-row > span:first-child { grid-column: 1 / -1; }
+  .greenhouse-threshold-summary { grid-template-columns: 1fr; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
 }

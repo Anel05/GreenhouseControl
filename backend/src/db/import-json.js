@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { pool } from "./pool.js";
+import { defaultThresholdsForCrop, thresholdsToColumns } from "../services/cropThresholds.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -42,6 +43,28 @@ async function importLegacyData() {
         [greenhouse.id, greenhouse.name, greenhouse.crop, Number(greenhouse.area)]
       );
       importedGreenhouses += result.rowCount;
+
+      const thresholdValues = thresholdsToColumns(defaultThresholdsForCrop(greenhouse.crop));
+      await client.query(
+        `INSERT INTO greenhouse_thresholds (
+           greenhouse_id, temperature_min, temperature_max,
+           humidity_min, humidity_max, co2_min, co2_max, soil_min, soil_max
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         ON CONFLICT (greenhouse_id) DO NOTHING`,
+        [greenhouse.id, ...thresholdValues]
+      );
+      await client.query(
+        `INSERT INTO sensors (id, greenhouse_id, name, metric)
+         SELECT $1 || ':' || metric, $1, sensor_name || ' — ' || $2, metric
+         FROM (VALUES
+           ('temperature', 'Датчик температуры'),
+           ('humidity', 'Датчик влажности воздуха'),
+           ('co2', 'Датчик CO₂'),
+           ('soil', 'Датчик влажности почвы')
+         ) AS defaults(metric, sensor_name)
+         ON CONFLICT (id) DO NOTHING`,
+        [greenhouse.id, greenhouse.name]
+      );
     }
 
     for (const user of users) {

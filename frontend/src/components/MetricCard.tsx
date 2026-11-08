@@ -9,7 +9,7 @@ import {
 
 type MetricCardProps = {
   title: string;
-  value: number;
+  value: number | null;
   unit: string;
   status: string;
   icon: string;
@@ -42,7 +42,7 @@ export default function MetricCard({
       </div>
 
       <div className="metric-value">
-        {value}
+        {value === null ? "—" : value}
         <span>{unit}</span>
       </div>
 

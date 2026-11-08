@@ -8,7 +8,9 @@ import rateLimit from "express-rate-limit";
 
 import authRoutes from "./routes/authRoutes.js";
 import greenhouseRoutes from "./routes/greenhouseRoutes.js";
+import monitoringRoutes from "./routes/monitoringRoutes.js";
 import { pool } from "./db/pool.js";
+import { createSensorSimulator } from "./services/sensorSimulator.js";
 
 const app = express();
 
@@ -57,6 +59,7 @@ app.use("/api/auth", authRoutes);
 
 // Маршруты теплиц
 app.use("/api/greenhouses", greenhouseRoutes);
+app.use("/api/monitoring", monitoringRoutes);
 
 // Неизвестный маршрут
 app.use((req, res) => {
@@ -84,9 +87,23 @@ async function start() {
     return;
   }
 
-  app.listen(PORT, () => {
+  const intervalMs = Number(process.env.SIMULATION_INTERVAL_MS || 30_000);
+  const stopSimulator = createSensorSimulator({
+    intervalMs: Number.isFinite(intervalMs) && intervalMs >= 5_000 ? intervalMs : 30_000,
+  });
+  const server = app.listen(PORT, () => {
     console.log(`Backend server running: http://localhost:${PORT}`);
   });
+
+  const shutdown = () => {
+    stopSimulator();
+    server.close(async () => {
+      await pool.end();
+      process.exit(0);
+    });
+  };
+  process.once("SIGINT", shutdown);
+  process.once("SIGTERM", shutdown);
 }
 
 start();
