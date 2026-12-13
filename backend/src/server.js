@@ -9,6 +9,7 @@ import rateLimit from "express-rate-limit";
 import authRoutes from "./routes/authRoutes.js";
 import greenhouseRoutes from "./routes/greenhouseRoutes.js";
 import monitoringRoutes from "./routes/monitoringRoutes.js";
+import aiRoutes from "./routes/aiRoutes.js";
 import { pool } from "./db/pool.js";
 import { createSensorSimulator } from "./services/sensorSimulator.js";
 
@@ -60,6 +61,7 @@ app.use("/api/auth", authRoutes);
 // Маршруты теплиц
 app.use("/api/greenhouses", greenhouseRoutes);
 app.use("/api/monitoring", monitoringRoutes);
+app.use("/api/ai", aiRoutes);
 
 // Неизвестный маршрут
 app.use((req, res) => {
