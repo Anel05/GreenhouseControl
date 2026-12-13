@@ -16,6 +16,7 @@ import Greenhouses from "./pages/Greenhouses";
 import Sensors from "./pages/Sensors";
 import Analytics from "./pages/Analytics";
 import Alerts from "./pages/Alerts";
+import AiAssistant from "./pages/AiAssistant";
 
 import Header from "./components/Header";
 import Sidebar, { type PageName } from "./components/Sidebar";
@@ -64,6 +65,9 @@ function Workspace({ user, onLogout }: WorkspaceProps) {
 
       case "alerts":
   return <Alerts role={user.role} />;
+
+      case "assistant":
+        return <AiAssistant />;
 
       default:
         return <Dashboard />;
