@@ -1,11 +1,14 @@
 // Интеграционные тесты REST API GreenhouseControl.
 // Требуют запущенный backend (npm run dev) и PostgreSQL с применёнными миграциями.
 // Запуск: node --test tests/api.test.js  (переменные PG* берутся из backend/.env)
+// Время ожидания симулятора берётся из /api/health запущенного сервера (simulationIntervalMs),
+// поэтому тесты работают и при обычном интервале 30 секунд.
 import "dotenv/config";
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import pg from "pg";
-import { isOutOfRange } from "../src/services/sensorSimulator.js";
+import { isOutOfRange, recordReading } from "../src/services/sensorSimulator.js";
+import { thresholdsFromRow } from "../src/services/cropThresholds.js";
 
 const API = process.env.TEST_API_URL || "http://localhost:3000/api";
 const db = new pg.Pool();
@@ -34,6 +37,25 @@ async function call(method, path, { body, cookie } = {}) {
 }
 const tokenCookie = (setCookie) => setCookie.split(";")[0];
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Интервал симулятора запущенного сервера; если сервер его не сообщает — значение из .env.
+async function simulationInterval() {
+  if (ctx.intervalMs) return ctx.intervalMs;
+  const health = await call("GET", "/health");
+  const fromServer = Number(health.data?.simulationIntervalMs);
+  ctx.intervalMs = fromServer > 0 ? fromServer : Number(process.env.SIMULATION_INTERVAL_MS) || 30000;
+  return ctx.intervalMs;
+}
+
+// Ждёт выполнения условия не дольше timeoutMs, проверяя его раз в секунду.
+async function waitFor(check, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (await check()) return true;
+    await sleep(1000);
+  }
+  return Boolean(await check());
+}
 const thresholds = { temperatureMin: 18, temperatureMax: 30, humidityMin: 45, humidityMax: 75, co2Min: 400, co2Max: 1200, soilMin: 40, soilMax: 75 };
 
 test("ТС-01 Сервер отвечает на /api/health", async () => {
@@ -120,30 +142,32 @@ test("ТС-12 ADMIN редактирует теплицу", async () => {
   assert.equal(Number(rows[0].humidity_min), 60);
 });
 
-test("ТС-13 Симулятор записывает показания новых датчиков в PostgreSQL", async () => {
-  let count = 0;
-  for (let i = 0; i < 15 && count === 0; i += 1) {
-    await sleep(1000);
-    const { rows } = await db.query("SELECT COUNT(*)::int AS n FROM sensor_readings r JOIN sensors s ON s.id = r.sensor_id WHERE s.greenhouse_id = $1", [ctx.greenhouseId]);
-    count = rows[0].n;
-  }
-  assert.ok(count > 0, "показания не появились");
+test("ТС-13 Симулятор записывает показания новых датчиков в PostgreSQL", { timeout: 180000 }, async () => {
+  const interval = await simulationInterval();
+  const countGreenhouseReadings = async () => (await db.query(
+    "SELECT COUNT(*)::int AS n FROM sensor_readings r JOIN sensors s ON s.id = r.sensor_id WHERE s.greenhouse_id = $1",
+    [ctx.greenhouseId]
+  )).rows[0].n;
+  const appeared = await waitFor(async () => (await countGreenhouseReadings()) > 0, interval + 10000);
+  assert.ok(appeared, `показания не появились за ${(interval + 10000) / 1000} с`);
 });
 
-test("ТС-14 Отключённый датчик не получает новых показаний, включённый — снова получает", async () => {
+test("ТС-14 Отключённый датчик не получает новых показаний, включённый — снова получает", { timeout: 240000 }, async () => {
+  const interval = await simulationInterval();
   const sensors = await call("GET", "/monitoring/sensors", { cookie: ctx.admin });
   const sensor = sensors.data.sensors.find((item) => item.id === `${ctx.greenhouseId}:temperature`);
   assert.ok(sensor, "датчик температуры найден");
   assert.equal((await call("PATCH", `/monitoring/sensors/${sensor.id}`, { cookie: ctx.user, body: { enabled: false } })).status, 403);
   assert.equal((await call("PATCH", `/monitoring/sensors/${sensor.id}`, { cookie: ctx.admin, body: { enabled: false } })).status, 200);
   const countReadings = async () => (await db.query("SELECT COUNT(*)::int AS n FROM sensor_readings WHERE sensor_id = $1", [sensor.id])).rows[0].n;
-  await sleep(1500);
+  await sleep(1500); // даём завершиться циклу, начатому до отключения
   const before = await countReadings();
-  await sleep(11000);
+  // За это время симулятор гарантированно выполнит хотя бы один цикл.
+  await sleep(interval + 3000);
   assert.equal(await countReadings(), before, "показания поступали при отключённом датчике");
   assert.equal((await call("PATCH", `/monitoring/sensors/${sensor.id}`, { cookie: ctx.admin, body: { enabled: true } })).status, 200);
-  await sleep(11000);
-  assert.ok((await countReadings()) > before, "после включения показания не возобновились");
+  const resumed = await waitFor(async () => (await countReadings()) > before, interval + 10000);
+  assert.ok(resumed, "после включения показания не возобновились");
 });
 
 test("ТС-15 Проверка выхода за диапазон (isOutOfRange)", () => {
@@ -154,24 +178,49 @@ test("ТС-15 Проверка выхода за диапазон (isOutOfRange)
   assert.equal(isOutOfRange("temperature", 18, range), false);
 });
 
-test("ТС-16 Симулятор создаёт предупреждение при отклонении", { timeout: 120000 }, async () => {
-  let alert;
-  for (let i = 0; i < 100 && !alert; i += 1) {
-    const { rows } = await db.query("SELECT a.* FROM alerts a JOIN sensors s ON s.id = a.sensor_id WHERE s.greenhouse_id = $1 ORDER BY a.id LIMIT 1", [ctx.greenhouseId]);
-    alert = rows[0];
-    if (!alert) await sleep(1000);
-  }
-  assert.ok(alert, "предупреждение не создано");
+test("ТС-16 Предупреждение создаётся только при переходе показателя из нормы в отклонение", async () => {
+  const sensorId = `${ctx.greenhouseId}:co2`;
+  // Отключаем датчик, чтобы фоновый симулятор не вмешивался в последовательность показаний.
+  assert.equal((await call("PATCH", `/monitoring/sensors/${sensorId}`, { cookie: ctx.admin, body: { enabled: false } })).status, 200);
+  await sleep(1500);
+
+  const { rows } = await db.query(
+    `SELECT s.id, s.name, s.metric, t.* FROM sensors s
+     JOIN greenhouse_thresholds t ON t.greenhouse_id = s.greenhouse_id WHERE s.id = $1`,
+    [sensorId]
+  );
+  const sensor = rows[0];
+  const thresholds = thresholdsFromRow(sensor);
+  const { min, max } = thresholds.co2;
+  const countAlerts = async () => (await db.query("SELECT COUNT(*)::int AS n FROM alerts WHERE sensor_id = $1", [sensorId])).rows[0].n;
+  const initial = await countAlerts();
+
+  assert.equal((await recordReading(sensor, (min + max) / 2, thresholds)).alertCreated, false, "норма не создаёт предупреждение");
+  assert.equal((await recordReading(sensor, max + 100, thresholds)).alertCreated, true, "переход в отклонение создаёт предупреждение");
+  assert.equal((await recordReading(sensor, max + 150, thresholds)).alertCreated, false, "повторное отклонение не дублирует предупреждение");
+  assert.equal(await countAlerts(), initial + 1);
+
+  const alert = (await db.query("SELECT * FROM alerts WHERE sensor_id = $1 ORDER BY id DESC LIMIT 1", [sensorId])).rows[0];
   assert.match(alert.description, /допустимый диапазон/);
+  assert.equal(Number(alert.value), max + 100);
   ctx.alertId = alert.id;
+
+  // Предупреждение доступно через API, которым пользуется страница «Предупреждения».
+  const list = await call("GET", "/monitoring/alerts", { cookie: ctx.user });
+  assert.ok(list.data.alerts.some((item) => String(item.id) === String(ctx.alertId)), "предупреждение есть в API");
+
+  assert.equal((await call("PATCH", `/monitoring/sensors/${sensorId}`, { cookie: ctx.admin, body: { enabled: true } })).status, 200);
 });
 
 test("ТС-17 Предупреждение: отметка о просмотре и удаление только ADMIN", async () => {
+  assert.ok(ctx.alertId, "нет предупреждения из ТС-16");
   assert.equal((await call("PATCH", `/monitoring/alerts/${ctx.alertId}/read`, { cookie: ctx.user })).status, 200);
   const { rows } = await db.query("SELECT is_read FROM alerts WHERE id = $1", [ctx.alertId]);
   assert.equal(rows[0].is_read, true);
   assert.equal((await call("DELETE", `/monitoring/alerts/${ctx.alertId}`, { cookie: ctx.user })).status, 403);
   assert.equal((await call("DELETE", `/monitoring/alerts/${ctx.alertId}`, { cookie: ctx.admin })).status, 200);
+  assert.equal((await call("DELETE", `/monitoring/alerts/${ctx.alertId}`, { cookie: ctx.admin })).status, 404);
+  assert.equal((await call("PATCH", "/monitoring/alerts/not-a-number/read", { cookie: ctx.user })).status, 404);
 });
 
 test("ТС-18 История измерений и проверка параметров", async () => {

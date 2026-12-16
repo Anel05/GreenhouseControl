@@ -20,6 +20,10 @@ const PORT = process.env.PORT || 3000;
 const FRONTEND_URL =
   process.env.FRONTEND_URL || "http://localhost:5173";
 
+const configuredInterval = Number(process.env.SIMULATION_INTERVAL_MS || 30_000);
+const SIMULATION_INTERVAL_MS =
+  Number.isFinite(configuredInterval) && configuredInterval >= 5_000 ? configuredInterval : 30_000;
+
 if (!process.env.JWT_SECRET) {
   throw new Error("JWT_SECRET is not configured in .env");
 }
@@ -38,21 +42,36 @@ app.use(
 app.use(express.json({ limit: "10kb" }));
 app.use(cookieParser());
 
-// Ограничение частоты запросов
+// Ограничение частоты запросов.
+// Страницы мониторинга опрашивают API каждые 5 секунд (180 запросов за 15 минут на вкладку),
+// поэтому общий лимит рассчитан с запасом, а вход защищён отдельным строгим лимитом.
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 200,
+  limit: 1000,
   standardHeaders: "draft-8",
   legacyHeaders: false,
+  message: { message: "Слишком много запросов. Попробуйте позже." },
+});
+
+// Защита от подбора пароля: учитываются только неудачные попытки входа.
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  skipSuccessfulRequests: true,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: { message: "Слишком много неудачных попыток входа. Попробуйте через 15 минут." },
 });
 
 app.use("/api", apiLimiter);
+app.use("/api/auth/login", loginLimiter);
 
 // Проверка работоспособности сервера
 app.get("/api/health", (req, res) => {
   res.json({
     status: "OK",
     message: "Greenhouse Control API is running",
+    simulationIntervalMs: SIMULATION_INTERVAL_MS,
   });
 });
 
@@ -91,10 +110,7 @@ async function start() {
     return;
   }
 
-  const intervalMs = Number(process.env.SIMULATION_INTERVAL_MS || 30_000);
-  const stopSimulator = createSensorSimulator({
-    intervalMs: Number.isFinite(intervalMs) && intervalMs >= 5_000 ? intervalMs : 30_000,
-  });
+  const stopSimulator = createSensorSimulator({ intervalMs: SIMULATION_INTERVAL_MS });
   const server = app.listen(PORT, () => {
     console.log(`Backend server running: http://localhost:${PORT}`);
   });

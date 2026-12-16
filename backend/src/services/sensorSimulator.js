@@ -22,15 +22,43 @@ function randomValue(metric, greenhouseThresholds) {
   return Number((midpoint + (Math.random() * 2 - 1) * spread).toFixed(1));
 }
 
-function simulatedValue(metric, index, sampleNumber, greenhouseThresholds) {
-  // Every few minutes one sensor reports an out-of-range value so alerts can be demonstrated.
-  if (sampleNumber > 0 && sampleNumber % 10 === 0 && index === sampleNumber % 4) {
+// Every 10th cycle one sensor reports an out-of-range value so alerts can be demonstrated.
+// The sensor rotates through the whole list, so over time every sensor of every greenhouse gets one.
+function simulatedValue(metric, index, sensorCount, sampleNumber, greenhouseThresholds) {
+  const anomalyIndex = (sampleNumber / 10) % sensorCount;
+  if (sampleNumber > 0 && sampleNumber % 10 === 0 && index === anomalyIndex) {
     const range = greenhouseThresholds[metric];
     const delta = Math.max(1, (range.max - range.min) * 0.08);
     const outOfRangeValue = sampleNumber % 20 === 10 ? range.min - delta : range.max + delta;
     return Number(outOfRangeValue.toFixed(1));
   }
   return randomValue(metric, greenhouseThresholds);
+}
+
+// Saves one reading and creates an alert when the metric goes from normal to out of range.
+export async function recordReading(sensor, value, thresholds, db = pool) {
+  const previous = await db.query(
+    `SELECT value FROM sensor_readings WHERE sensor_id = $1 ORDER BY recorded_at DESC, id DESC LIMIT 1`,
+    [sensor.id]
+  );
+
+  await db.query(
+    `INSERT INTO sensor_readings (sensor_id, value) VALUES ($1, $2)`,
+    [sensor.id, value]
+  );
+
+  const wasNormal = !previous.rows[0] || !isOutOfRange(sensor.metric, Number(previous.rows[0].value), thresholds);
+  if (!isOutOfRange(sensor.metric, value, thresholds) || !wasNormal) return { alertCreated: false };
+
+  const settings = metricSettings[sensor.metric];
+  const range = thresholds[sensor.metric];
+  await db.query(
+    `INSERT INTO alerts (sensor_id, title, description, severity, value)
+     VALUES ($1, $2, $3, 'warning', $4)`,
+    [sensor.id, `Показатель вне нормы: ${settings.title.toLowerCase()}`,
+      `${sensor.name}: ${value} ${settings.unit}; допустимый диапазон ${range.min}–${range.max} ${settings.unit}.`, value]
+  );
+  return { alertCreated: true };
 }
 
 export function createSensorSimulator({ intervalMs = 30_000 } = {}) {
@@ -54,28 +82,8 @@ export function createSensorSimulator({ intervalMs = 30_000 } = {}) {
 
       for (const [index, sensor] of sensors.entries()) {
         const thresholds = thresholdsFromRow(sensor);
-        const value = simulatedValue(sensor.metric, index, sampleNumber, thresholds);
-        const previous = await pool.query(
-          `SELECT value FROM sensor_readings WHERE sensor_id = $1 ORDER BY recorded_at DESC LIMIT 1`,
-          [sensor.id]
-        );
-
-        await pool.query(
-          `INSERT INTO sensor_readings (sensor_id, value) VALUES ($1, $2)`,
-          [sensor.id, value]
-        );
-
-        if (isOutOfRange(sensor.metric, value, thresholds) &&
-            (!previous.rows[0] || !isOutOfRange(sensor.metric, Number(previous.rows[0].value), thresholds))) {
-          const settings = metricSettings[sensor.metric];
-          const range = thresholds[sensor.metric];
-          await pool.query(
-            `INSERT INTO alerts (sensor_id, title, description, severity, value)
-             VALUES ($1, $2, $3, 'warning', $4)`,
-            [sensor.id, `Показатель вне нормы: ${settings.title.toLowerCase()}`,
-              `${sensor.name}: ${value} ${settings.unit}; допустимый диапазон ${range.min}–${range.max} ${settings.unit}.`, value]
-          );
-        }
+        const value = simulatedValue(sensor.metric, index, sensors.length, sampleNumber, thresholds);
+        await recordReading(sensor, value, thresholds);
       }
 
       sampleNumber += 1;

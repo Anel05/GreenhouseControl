@@ -182,7 +182,11 @@ router.get("/alerts", async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+// Идентификатор предупреждения — целое число (BIGSERIAL); иначе предупреждение не найдено.
+const isAlertId = (value) => /^\d{1,18}$/.test(value);
+
 router.patch("/alerts/:id/read", async (req, res, next) => {
+  if (!isAlertId(req.params.id)) return res.status(404).json({ message: "Предупреждение не найдено." });
   try {
     const { rows } = await pool.query(`UPDATE alerts SET is_read = TRUE WHERE id = $1 RETURNING id, is_read`, [req.params.id]);
     if (!rows[0]) return res.status(404).json({ message: "Предупреждение не найдено." });
@@ -191,6 +195,7 @@ router.patch("/alerts/:id/read", async (req, res, next) => {
 });
 
 router.delete("/alerts/:id", allowRoles("ADMIN"), async (req, res, next) => {
+  if (!isAlertId(req.params.id)) return res.status(404).json({ message: "Предупреждение не найдено." });
   try {
     const { rowCount } = await pool.query(`DELETE FROM alerts WHERE id = $1`, [req.params.id]);
     if (!rowCount) return res.status(404).json({ message: "Предупреждение не найдено." });
