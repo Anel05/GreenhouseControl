@@ -1815,6 +1815,78 @@ tbody tr:last-child td {
   overflow-wrap: anywhere;
 }
 
+/* Форматирование ответов AI-помощника (Markdown) */
+.ai-md {
+  overflow-wrap: anywhere;
+}
+
+.ai-md > :first-child {
+  margin-top: 0;
+}
+
+.ai-md > :last-child {
+  margin-bottom: 0;
+}
+
+.ai-md p {
+  margin: 0 0 10px;
+}
+
+.ai-md h3,
+.ai-md h4,
+.ai-md h5,
+.ai-md h6 {
+  margin: 16px 0 8px;
+  color: #315d3b;
+  font-family: 'Manrope', Arial, sans-serif;
+  line-height: 1.3;
+}
+
+.ai-md h3 {
+  font-size: 16px;
+}
+
+.ai-md h4 {
+  font-size: 15px;
+}
+
+.ai-md h5,
+.ai-md h6 {
+  font-size: 14px;
+}
+
+.ai-md ul,
+.ai-md ol {
+  margin: 0 0 12px;
+  padding-left: 20px;
+}
+
+.ai-md li {
+  margin: 4px 0;
+}
+
+.ai-md li::marker {
+  color: #47784a;
+}
+
+.ai-md strong {
+  color: #1f3326;
+  font-weight: 700;
+}
+
+.ai-md code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: #e3ecdd;
+  font-size: 12px;
+}
+
+.ai-md hr {
+  margin: 14px 0;
+  border: 0;
+  border-top: 1px solid #dfe6da;
+}
+
 .ai-bubble-meta {
   display: flex;
   flex-wrap: wrap;

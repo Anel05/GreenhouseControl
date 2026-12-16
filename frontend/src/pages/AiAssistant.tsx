@@ -16,6 +16,8 @@ import {
   User,
 } from "lucide-react";
 
+import MarkdownText from "../components/MarkdownText";
+
 // Тот же адрес backend, что и на остальных страницах проекта.
 const AI_CHAT_URL = "http://localhost:3000/api/ai/chat";
 
@@ -309,7 +311,11 @@ export default function AiAssistant() {
                 </div>
 
                 <div className="ai-bubble">
-                  <p className="ai-bubble-text">{item.text}</p>
+                  {item.role === "assistant" ? (
+                    <MarkdownText text={item.text} />
+                  ) : (
+                    <p className="ai-bubble-text">{item.text}</p>
+                  )}
 
                   <div className="ai-bubble-meta">
                     <span>
