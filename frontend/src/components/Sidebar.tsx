@@ -6,6 +6,7 @@ import {
   ChartNoAxesCombined,
   Bell,
   Bot,
+  GraduationCap,
   LogOut,
 } from "lucide-react";
 
@@ -15,6 +16,7 @@ export type PageName =
   | "sensors"
   | "analytics"
   | "alerts"
+  | "quiz"
   | "assistant";
 
 type SidebarProps = {
@@ -29,6 +31,7 @@ const links = [
   { id: "sensors", label: "Датчики", icon: Cpu },
   { id: "analytics", label: "Аналитика", icon: ChartNoAxesCombined },
   { id: "alerts", label: "Предупреждения", icon: Bell },
+  { id: "quiz", label: "Викторина", icon: GraduationCap },
   { id: "assistant", label: "AI-помощник", icon: Bot },
 ] as const;
 
